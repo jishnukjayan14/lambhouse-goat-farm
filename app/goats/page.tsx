@@ -1,12 +1,13 @@
 ﻿"use client";
 
 import { useEffect, useState, useCallback } from "react";
+import Link from "next/link";
 import dynamic from "next/dynamic";
 import { getAllGoats, upsertGoat } from "@/lib/supabase";
 import { formatDate, calculateAge, getTodayString } from "@/lib/utils";
 import { GOAT_BREEDS, PIE_COLORS } from "@/lib/constants";
 import type { Goat, GoatBreed, GoatSex, GoatStatus } from "@/lib/types";
-import { Plus, Edit2, X, Search } from "lucide-react";
+import { Plus, Edit2, X, Search, Tag } from "lucide-react";
 
 const BreedPieChart = dynamic(() => import("@/components/charts/BreedPieChart"), { ssr: false });
 
@@ -132,11 +133,18 @@ export default function GoatsPage() {
           <h1 className="text-2xl font-bold text-gray-800">Herd Management</h1>
           <p className="text-sm text-gray-500">{activeGoats.length} active goats</p>
         </div>
-        <button onClick={openAdd}
-          className="flex items-center gap-2 bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-green-800 transition-colors">
-          <Plus className="w-4 h-4" />
-          Add Goat
-        </button>
+        <div className="flex items-center gap-2">
+          <Link href="/goat-sales"
+            className="flex items-center gap-2 bg-teal-700 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-teal-800 transition-colors">
+            <Tag className="w-4 h-4" />
+            Goat Sales Report
+          </Link>
+          <button onClick={openAdd}
+            className="flex items-center gap-2 bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-green-800 transition-colors">
+            <Plus className="w-4 h-4" />
+            Add Goat
+          </button>
+        </div>
       </div>
 
       {/* Summary Cards */}

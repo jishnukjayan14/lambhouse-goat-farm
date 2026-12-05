@@ -13,11 +13,11 @@ const MonthlyChart = dynamic(() => import("@/components/charts/MonthlyChart"), {
 const DailyMilkChart = dynamic(() => import("@/components/charts/DailyMilkChart"), { ssr: false });
 const BreedPieChart = dynamic(() => import("@/components/charts/BreedPieChart"), { ssr: false });
 
-function StatCard({ title, value, sub, icon: Icon, color, loading }: {
-  title: string; value: string; sub?: string; icon: React.ElementType; color: string; loading?: boolean;
+function StatCard({ title, value, sub, icon: Icon, color, loading, href }: {
+  title: string; value: string; sub?: string; icon: React.ElementType; color: string; loading?: boolean; href?: string;
 }) {
-  return (
-    <div className="bg-white rounded-xl shadow-sm hover:shadow-md transition-shadow border border-emerald-900/10 p-5 flex items-center gap-4">
+  const card = (
+    <div className={`bg-white rounded-xl shadow-sm hover:shadow-md transition-shadow border border-emerald-900/10 p-5 flex items-center gap-4 ${href ? "cursor-pointer hover:border-emerald-300" : ""}`}>
       <div className={`p-3 rounded-xl shadow-sm ${color}`}>
         <Icon className="w-5 h-5 text-white" />
       </div>
@@ -32,6 +32,7 @@ function StatCard({ title, value, sub, icon: Icon, color, loading }: {
       </div>
     </div>
   );
+  return href ? <Link href={href}>{card}</Link> : card;
 }
 
 export default function DashboardPage() {
@@ -40,6 +41,7 @@ export default function DashboardPage() {
   const [milkRevenue, setMilkRevenue] = useState(0);
   const [manureRevenue, setManureRevenue] = useState(0);
   const [goatRevenue, setGoatRevenue] = useState(0);
+  const [goatSalesCount, setGoatSalesCount] = useState(0);
   const [expenses, setExpenses] = useState(0);
   const [recentExpenses, setRecentExpenses] = useState<Expense[]>([]);
   const [activeGoats, setActiveGoats] = useState(0);
@@ -79,6 +81,7 @@ export default function DashboardPage() {
         setMilkRevenue(milkTotal);
         setManureRevenue(manureTotal);
         setGoatRevenue(goatTotal);
+        setGoatSalesCount((goatSalesRes.data || []).length);
         setExpenses(expTotal);
         setRecentExpenses(recentExpRes.data || []);
         setActiveGoats(goatRes.count || 0);
@@ -202,11 +205,19 @@ export default function DashboardPage() {
           )}
         </div>
 
-        <StatCard title="Milk Revenue" value={formatCurrency(milkRevenue)} icon={Milk} color="bg-emerald-700" loading={loading} />
-        <StatCard title="Manure Sales" value={formatCurrency(manureRevenue)} icon={Leaf} color="bg-lime-700" loading={loading} />
-        <StatCard title="Goat Sales" value={formatCurrency(goatRevenue)} icon={DollarSign} color="bg-teal-700" loading={loading} />
-        <StatCard title="Farm Expenses" value={formatCurrency(expenses)} icon={TrendingDown} color="bg-rose-600" loading={loading} />
-        <StatCard title="Active Herd" value={String(activeGoats)} sub={`${activeCustomers} active milk customers`} icon={Droplets} color="bg-blue-600" loading={loading} />
+        <StatCard title="Milk Revenue" value={formatCurrency(milkRevenue)} icon={Milk} color="bg-emerald-700" loading={loading} href="/milk" />
+        <StatCard title="Manure Sales" value={formatCurrency(manureRevenue)} icon={Leaf} color="bg-lime-700" loading={loading} href="/manure" />
+        <StatCard
+          title="Goat Sales"
+          value={formatCurrency(goatRevenue)}
+          sub={goatSalesCount > 0 ? `${goatSalesCount} sold this month` : "Tap to record sale"}
+          icon={DollarSign}
+          color="bg-teal-700"
+          loading={loading}
+          href="/goat-sales"
+        />
+        <StatCard title="Farm Expenses" value={formatCurrency(expenses)} icon={TrendingDown} color="bg-rose-600" loading={loading} href="/expenses" />
+        <StatCard title="Active Herd" value={String(activeGoats)} sub={`${activeCustomers} active milk customers`} icon={Droplets} color="bg-blue-600" loading={loading} href="/goats" />
       </div>
 
       {/* Charts Row */}

@@ -237,3 +237,16 @@ export interface ManureInvoiceData {
   amount: number;
   notes?: string | null;
 }
+
+export interface GoatSaleInvoiceData {
+  invoice_number: string;
+  sale_date: string;
+  goat_name: string;
+  tag_number?: string | null;
+  breed: GoatBreed;
+  sex: GoatSex;
+  buyer_name?: string | null;
+  buyer_phone?: string | null;
+  sold_price: number;
+  notes?: string | null;
+}
