@@ -127,16 +127,19 @@ export interface Invoice {
   id: string;
   invoice_number: string;
   customer_id: string;
-  invoice_type: 'milk' | 'manure';
+  invoice_type: 'milk' | 'manure' | 'combined';
   month: number; // 1-12
   year: number;
-  subtotal: number;
-  advance_deduction: number;
+  total_amount: number;
+  advance_deducted: number;
   previous_balance: number;
   grand_total: number;
   status: 'draft' | 'sent' | 'paid';
-  generated_at: string;
+  paid_amount: number;
+  paid_date: string | null;
+  notes: string | null;
   created_at: string;
+  updated_at?: string;
   // joined
   customer?: Customer;
 }
@@ -216,6 +219,9 @@ export interface InvoiceData {
   advance_deduction: number;
   previous_balance: number;
   grand_total: number;
+  paid_amount?: number;
+  paid_date?: string | null;
+  status?: 'draft' | 'sent' | 'paid';
 }
 
 export interface ManureInvoiceData {

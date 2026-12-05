@@ -16,8 +16,8 @@ const defaultForm = {
   milk_rate: DEFAULT_MILK_RATE,
   manure_type: "raw" as ManureType,
   manure_rate: MANURE_TYPES.raw.default_rate,
-  advance_amount: 0,
-  previous_balance: 0,
+  advance_amount: "0",
+  previous_balance: "0",
   notes: "",
 };
 
@@ -61,8 +61,8 @@ export default function CustomersPage() {
       milk_rate: customer.milk_rate,
       manure_type: customer.manure_type || "raw",
       manure_rate: customer.manure_rate || MANURE_TYPES.raw.default_rate,
-      advance_amount: customer.advance_amount,
-      previous_balance: customer.previous_balance,
+      advance_amount: String(customer.advance_amount ?? 0),
+      previous_balance: String(customer.previous_balance ?? 0),
       notes: customer.notes || "",
     });
     setShowModal(true);
@@ -82,8 +82,8 @@ export default function CustomersPage() {
         milk_rate: form.milk_rate,
         manure_type: form.product_type !== "milk" ? form.manure_type : null,
         manure_rate: form.product_type !== "milk" ? form.manure_rate : null,
-        advance_amount: form.advance_amount,
-        previous_balance: form.previous_balance,
+        advance_amount: parseFloat(form.advance_amount) || 0,
+        previous_balance: parseFloat(form.previous_balance) || 0,
         is_active: editingCustomer ? editingCustomer.is_active : true,
         notes: form.notes || null,
       });
@@ -300,17 +300,18 @@ export default function CustomersPage() {
                   </>
                 )}
                 <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">Advance Paid (Rs)</label>
-                  <input type="number" min={0} value={form.advance_amount}
-                    onChange={e => setForm(f => ({ ...f, advance_amount: parseFloat(e.target.value) || 0 }))}
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Current Advance (Rs)</label>
+                  <input type="number" min={0} step="any" value={form.advance_amount}
+                    onChange={e => setForm(f => ({ ...f, advance_amount: e.target.value }))}
                     className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-green-600" />
+                  <p className="text-[11px] text-gray-400 mt-0.5">Used for unsettled months. Past saved invoices stay unchanged.</p>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">Previous Balance (Rs)</label>
-                  <input type="number" value={form.previous_balance}
-                    onChange={e => setForm(f => ({ ...f, previous_balance: parseFloat(e.target.value) || 0 }))}
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Current Balance Due (Rs)</label>
+                  <input type="number" step="any" value={form.previous_balance}
+                    onChange={e => setForm(f => ({ ...f, previous_balance: e.target.value }))}
                     className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-green-600" />
-                  <p className="text-xs text-gray-400 mt-0.5">Positive = customer owes us, Negative = we owe them</p>
+                  <p className="text-[11px] text-gray-400 mt-0.5">Positive = customer owes us</p>
                 </div>
                 <div className="col-span-2">
                   <label className="block text-xs font-medium text-gray-600 mb-1">Notes</label>

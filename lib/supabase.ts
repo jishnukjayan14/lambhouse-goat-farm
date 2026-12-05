@@ -487,3 +487,154 @@ export async function deleteGoatEvent(id: string) {
   return true;
 }
 
+/** Fetch saved invoice snapshot for a customer and month/year */
+export async function getInvoiceForMonth(
+  customerId: string,
+  month: number,
+  year: number,
+  invoiceType: 'milk' | 'manure' = 'milk'
+) {
+  const { data, error } = await supabase
+    .from('invoices')
+    .select('*')
+    .eq('customer_id', customerId)
+    .eq('invoice_type', invoiceType)
+    .eq('month', month)
+    .eq('year', year)
+    .maybeSingle();
+  if (error) {
+    console.error('getInvoiceForMonth error:', error);
+    throw error;
+  }
+  return data as Invoice | null;
+}
+
+/** Fetch all saved invoices for a given month/year */
+export async function getInvoicesForMonth(
+  month: number,
+  year: number,
+  invoiceType: 'milk' | 'manure' = 'milk'
+) {
+  const { data, error } = await supabase
+    .from('invoices')
+    .select('*')
+    .eq('invoice_type', invoiceType)
+    .eq('month', month)
+    .eq('year', year);
+  if (error) {
+    console.error('getInvoicesForMonth error:', error);
+    throw error;
+  }
+  return (data || []) as Invoice[];
+}
+
+/** Save monthly invoice snapshot and optionally settle payment + update customer carry-forward */
+export async function saveMonthlyInvoiceAndSettle(params: {
+  customerId: string;
+  month: number;
+  year: number;
+  invoiceType?: 'milk' | 'manure';
+  totalAmount: number;
+  advanceDeducted: number;
+  previousBalance: number;
+  paidAmount: number;
+  paidDate?: string | null;
+  notes?: string | null;
+  isSettlingPayment: boolean;
+  updateCustomerCarryForward: boolean;
+}) {
+  const {
+    customerId,
+    month,
+    year,
+    invoiceType = 'milk',
+    totalAmount,
+    advanceDeducted,
+    previousBalance,
+    paidAmount,
+    paidDate = null,
+    notes = null,
+    isSettlingPayment,
+    updateCustomerCarryForward,
+  } = params;
+
+  const grandTotal = totalAmount - advanceDeducted + previousBalance;
+  const netRemaining = grandTotal - paidAmount;
+  const nextAdvance = netRemaining < 0 ? Math.abs(netRemaining) : 0;
+  const nextBalance = netRemaining > 0 ? netRemaining : 0;
+
+  let status: 'draft' | 'sent' | 'paid' = 'draft';
+  if (isSettlingPayment) {
+    status = netRemaining <= 0 ? 'paid' : 'sent';
+  }
+
+  // Check if an invoice row already exists for this customer + month + year
+  const existing = await getInvoiceForMonth(customerId, month, year, invoiceType);
+  const defaultInvNo = `INV-${invoiceType.toUpperCase()}-${year}-${String(month).padStart(2, '0')}-${customerId.slice(0, 6).toUpperCase()}`;
+
+  let savedInvoice: Invoice;
+  if (existing) {
+    const { data, error } = await supabase
+      .from('invoices')
+      .update({
+        total_amount: totalAmount,
+        advance_deducted: advanceDeducted,
+        previous_balance: previousBalance,
+        grand_total: grandTotal,
+        paid_amount: paidAmount,
+        paid_date: paidAmount > 0 ? (paidDate || new Date().toISOString().split('T')[0]) : null,
+        status,
+        notes,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', existing.id)
+      .select()
+      .single();
+    if (error) {
+      console.error('saveMonthlyInvoiceAndSettle update error:', error);
+      throw error;
+    }
+    savedInvoice = data as Invoice;
+  } else {
+    const { data, error } = await supabase
+      .from('invoices')
+      .insert({
+        invoice_number: defaultInvNo,
+        customer_id: customerId,
+        invoice_type: invoiceType,
+        month,
+        year,
+        total_amount: totalAmount,
+        advance_deducted: advanceDeducted,
+        previous_balance: previousBalance,
+        grand_total: grandTotal,
+        paid_amount: paidAmount,
+        paid_date: paidAmount > 0 ? (paidDate || new Date().toISOString().split('T')[0]) : null,
+        status,
+        notes,
+      })
+      .select()
+      .single();
+    if (error) {
+      console.error('saveMonthlyInvoiceAndSettle insert error:', error);
+      throw error;
+    }
+    savedInvoice = data as Invoice;
+  }
+
+  if (updateCustomerCarryForward) {
+    await upsertCustomer({
+      id: customerId,
+      advance_amount: nextAdvance,
+      previous_balance: nextBalance,
+    });
+  }
+
+  return {
+    invoice: savedInvoice,
+    nextAdvance,
+    nextBalance,
+  };
+}
+
+

@@ -425,12 +425,13 @@ function formatRs(amount: number): string {
 }
 
 export function InvoicePDFDocument({ invoiceData }: { invoiceData: InvoiceData }) {
-  const { customer, month, year, line_items, subtotal, advance_deduction, previous_balance, grand_total, invoice_number } = invoiceData;
+  const { customer, month, year, line_items, subtotal, advance_deduction, previous_balance, grand_total, invoice_number, paid_amount = 0 } = invoiceData;
 
   const deliveredItems = line_items.filter(i => i.status === "delivered");
   const totalGlasses = deliveredItems.reduce((s, i) => s + i.glasses, 0);
   const totalLitres = (totalGlasses * 0.2).toFixed(1);
   const skipCount = line_items.length - deliveredItems.length;
+  const netBalanceAfterPaid = grand_total - paid_amount;
 
   // Split line items into 2 equal columns
   const midPoint = Math.ceil(line_items.length / 2);
@@ -495,9 +496,13 @@ export function InvoicePDFDocument({ invoiceData }: { invoiceData: InvoiceData }
               <Text style={styles.statSub}>{totalLitres} Litres</Text>
             </View>
             <View style={styles.statBoxAccent}>
-              <Text style={styles.statLabel}>Total Due</Text>
-              <Text style={styles.statValueAccent}>Rs {Math.round(grand_total)}</Text>
-              <Text style={styles.statSub}>Payable Now</Text>
+              <Text style={styles.statLabel}>{grand_total < 0 ? "Advance Credit" : "Total Due"}</Text>
+              <Text style={styles.statValueAccent}>
+                Rs {Math.round(Math.abs(grand_total))}
+              </Text>
+              <Text style={styles.statSub}>
+                {grand_total < 0 ? "Credit Remaining" : paid_amount > 0 ? `Paid: Rs ${Math.round(paid_amount)}` : "Payable Now"}
+              </Text>
             </View>
           </View>
         </View>
@@ -616,9 +621,27 @@ export function InvoicePDFDocument({ invoiceData }: { invoiceData: InvoiceData }
                 </Text>
               </View>
             )}
+            {paid_amount > 0 && (
+              <View style={styles.advanceRow}>
+                <Text style={styles.advanceLabel}>Amount Paid:</Text>
+                <Text style={styles.advanceValue}>- {formatRs(paid_amount)}</Text>
+              </View>
+            )}
             <View style={styles.grandTotalBox}>
-              <Text style={styles.grandTotalLabel}>TOTAL AMOUNT DUE:</Text>
-              <Text style={styles.grandTotalValue}>{formatRs(grand_total)}</Text>
+              <Text style={styles.grandTotalLabel}>
+                {paid_amount > 0
+                  ? netBalanceAfterPaid < 0
+                    ? "NEXT MONTH ADVANCE:"
+                    : netBalanceAfterPaid > 0
+                    ? "BALANCE REMAINING:"
+                    : "BILL SETTLED:"
+                  : grand_total < 0
+                  ? "ADVANCE CREDIT LEFT:"
+                  : "TOTAL AMOUNT DUE:"}
+              </Text>
+              <Text style={styles.grandTotalValue}>
+                {formatRs(paid_amount > 0 ? Math.abs(netBalanceAfterPaid) : Math.abs(grand_total))}
+              </Text>
             </View>
           </View>
         </View>
@@ -638,8 +661,10 @@ export function InvoicePDFDocument({ invoiceData }: { invoiceData: InvoiceData }
 }
 
 export function PDFDownloadButton({ invoiceData }: { invoiceData: InvoiceData }) {
+  const pdfKey = `${invoiceData.invoice_number}-${invoiceData.advance_deduction}-${invoiceData.previous_balance}-${invoiceData.grand_total}-${invoiceData.paid_amount || 0}-${invoiceData.line_items.length}`;
   return (
     <PDFDownloadLink
+      key={pdfKey}
       document={<InvoicePDFDocument invoiceData={invoiceData} />}
       fileName={`${invoiceData.invoice_number}.pdf`}
     >
