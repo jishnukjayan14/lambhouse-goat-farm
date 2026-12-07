@@ -5,6 +5,8 @@ import dynamic from "next/dynamic";
 import { getAllGoats, upsertGoat } from "@/lib/supabase";
 import { formatCurrency, formatDate, getTodayString, getCurrentMonthYear, getMonthName } from "@/lib/utils";
 import { GOAT_BREEDS } from "@/lib/constants";
+import { parseGoatSaleNotes, composeGoatSaleNotes } from "@/lib/partners";
+import { PartnerSelect, PartnerBadge } from "@/components/ui/PartnerSelect";
 import type { Goat, GoatBreed, GoatSex, GoatSaleInvoiceData } from "@/lib/types";
 import {
   Plus,
@@ -25,30 +27,6 @@ const GoatSalePDFDownloadButton = dynamic(
 );
 
 const BREED_KEYS = Object.keys(GOAT_BREEDS) as GoatBreed[];
-
-function parseBuyerFromNotes(notes: string | null): {
-  buyerName: string;
-  buyerPhone: string;
-  cleanNotes: string;
-} {
-  if (!notes) return { buyerName: "", buyerPhone: "", cleanNotes: "" };
-  const match = notes.match(/^\[Buyer:\s*([^|\]]+?)(?:\s*\|\s*Ph:\s*([^\]]+))?\]\s*([\s\S]*)$/);
-  if (!match) return { buyerName: "", buyerPhone: "", cleanNotes: notes };
-  return {
-    buyerName: (match[1] || "").trim(),
-    buyerPhone: (match[2] || "").trim(),
-    cleanNotes: (match[3] || "").trim(),
-  };
-}
-
-function composeNotesWithBuyer(buyerName: string, buyerPhone: string, cleanNotes: string): string | null {
-  const bName = buyerName.trim();
-  const bPhone = buyerPhone.trim();
-  const rest = cleanNotes.trim();
-  if (!bName && !bPhone) return rest || null;
-  const tag = bPhone ? `[Buyer: ${bName || "Walk-in"} | Ph: ${bPhone}]` : `[Buyer: ${bName}]`;
-  return rest ? `${tag} ${rest}` : tag;
-}
 
 export default function GoatSalesPage() {
   const { month: currentMonth, year: currentYear } = getCurrentMonthYear();
@@ -80,6 +58,7 @@ export default function GoatSalesPage() {
   const [soldPrice, setSoldPrice] = useState("");
   const [buyerName, setBuyerName] = useState("");
   const [buyerPhone, setBuyerPhone] = useState("");
+  const [collectedBy, setCollectedBy] = useState("Jishnu");
   const [notes, setNotes] = useState("");
 
   const loadGoats = useCallback(async () => {
@@ -114,12 +93,13 @@ export default function GoatSalesPage() {
     setSoldPrice("");
     setBuyerName("");
     setBuyerPhone("");
+    setCollectedBy("Jishnu");
     setNotes("");
     setShowModal(true);
   };
 
   const openEditSale = (goat: Goat) => {
-    const parsed = parseBuyerFromNotes(goat.notes);
+    const parsed = parseGoatSaleNotes(goat.notes);
     setEditingSoldGoat(goat);
     setSaleSource("herd");
     setSelectedGoatId(goat.id);
@@ -132,6 +112,7 @@ export default function GoatSalesPage() {
     setSoldPrice(goat.sold_price ? String(goat.sold_price) : "");
     setBuyerName(parsed.buyerName);
     setBuyerPhone(parsed.buyerPhone);
+    setCollectedBy(parsed.collectedBy || "");
     setNotes(parsed.cleanNotes);
     setShowModal(true);
   };
@@ -141,7 +122,7 @@ export default function GoatSalesPage() {
     const g = activeGoats.find(x => x.id === id);
     if (g) {
       setPurchasePrice(g.purchase_price ? String(g.purchase_price) : "");
-      const parsed = parseBuyerFromNotes(g.notes);
+      const parsed = parseGoatSaleNotes(g.notes);
       setNotes(parsed.cleanNotes);
     }
   };
@@ -156,7 +137,12 @@ export default function GoatSalesPage() {
 
     setSaving(true);
     try {
-      const composedNotes = composeNotesWithBuyer(buyerName, buyerPhone, notes);
+      const composedNotes = composeGoatSaleNotes({
+        buyerName,
+        buyerPhone,
+        collectedBy,
+        cleanNotes: notes,
+      });
       const purchaseNum = purchasePrice ? parseFloat(purchasePrice) : null;
 
       if (editingSoldGoat) {
@@ -232,7 +218,7 @@ export default function GoatSalesPage() {
   const handleUndoSale = async (goat: Goat) => {
     if (!confirm(`Restore "${goat.name}" back to Active Herd and remove it from Goat Sales?`)) return;
     try {
-      const parsed = parseBuyerFromNotes(goat.notes);
+      const parsed = parseGoatSaleNotes(goat.notes);
       await upsertGoat({
         id: goat.id,
         status: "active",
@@ -434,6 +420,7 @@ export default function GoatSalesPage() {
                 <th className="text-left px-4 py-3 font-bold">Sold Date</th>
                 <th className="text-left px-4 py-3 font-bold">Goat Details</th>
                 <th className="text-left px-4 py-3 font-bold">Buyer / Notes</th>
+                <th className="text-center px-3 py-3 font-bold">Collected By</th>
                 <th className="text-right px-4 py-3 font-bold">Buy Cost</th>
                 <th className="text-right px-4 py-3 font-bold">Sold Price</th>
                 <th className="text-right px-4 py-3 font-bold">Profit</th>
@@ -444,14 +431,14 @@ export default function GoatSalesPage() {
               {loading ? (
                 Array.from({ length: 4 }).map((_, i) => (
                   <tr key={i}>
-                    <td colSpan={7} className="px-4 py-3">
+                    <td colSpan={8} className="px-4 py-3">
                       <div className="h-5 rounded skeleton" />
                     </td>
                   </tr>
                 ))
               ) : soldGoats.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-12 text-center text-gray-400">
+                  <td colSpan={8} className="px-4 py-12 text-center text-gray-400">
                     <p className="text-sm font-semibold text-gray-600">
                       No goat sales recorded for {viewMode === "month" ? `${getMonthName(filterMonth)} ${filterYear}` : "this filter"}
                     </p>
@@ -467,7 +454,7 @@ export default function GoatSalesPage() {
                     const buyCost = Number(goat.purchase_price) || 0;
                     const saleAmt = Number(goat.sold_price) || 0;
                     const profit = saleAmt - buyCost;
-                    const parsed = parseBuyerFromNotes(goat.notes);
+                    const parsed = parseGoatSaleNotes(goat.notes);
 
                     const receiptData: GoatSaleInvoiceData = {
                       invoice_number: `GOAT-${(goat.sold_date || today).replace(/-/g, "")}-${goat.id.slice(0, 4).toUpperCase()}`,
@@ -510,6 +497,9 @@ export default function GoatSalesPage() {
                           {parsed.cleanNotes && <p className="text-[11px] text-gray-500">{parsed.cleanNotes}</p>}
                           {!parsed.buyerName && !parsed.cleanNotes && <span className="text-gray-400">—</span>}
                         </td>
+                        <td className="px-3 py-3 text-center">
+                          <PartnerBadge partner={parsed.collectedBy} />
+                        </td>
                         <td className="px-4 py-3 text-right text-gray-500">
                           {buyCost > 0 ? formatCurrency(buyCost) : <span className="text-[10px] italic text-gray-400">Farm Born</span>}
                         </td>
@@ -542,7 +532,7 @@ export default function GoatSalesPage() {
                     );
                   })}
                   <tr className="bg-emerald-50 font-black text-emerald-950 border-t-2 border-emerald-200">
-                    <td colSpan={3} className="px-4 py-3">
+                    <td colSpan={4} className="px-4 py-3">
                       TOTAL ({soldGoats.length} Goats Sold)
                     </td>
                     <td className="px-4 py-3 text-right">{formatCurrency(totalPurchaseCost)}</td>
@@ -722,10 +712,10 @@ export default function GoatSalesPage() {
                 </div>
               </div>
 
-              {/* Buyer Info */}
-              <div className="grid grid-cols-2 gap-3">
+              {/* Buyer & Partner Info */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Buyer Name (Optional)</label>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">Buyer Name (Opt.)</label>
                   <input
                     type="text"
                     value={buyerName}
@@ -735,7 +725,7 @@ export default function GoatSalesPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Buyer Phone (Optional)</label>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">Buyer Phone (Opt.)</label>
                   <input
                     type="tel"
                     value={buyerPhone}
@@ -744,6 +734,11 @@ export default function GoatSalesPage() {
                     className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-600"
                   />
                 </div>
+                <PartnerSelect
+                  label="Collected By"
+                  value={collectedBy}
+                  onChange={setCollectedBy}
+                />
               </div>
 
               {/* Notes */}

@@ -7,6 +7,8 @@ import { MANURE_TYPES } from "@/lib/constants";
 import type { Customer, ManureSale, ManureType, ManureUnit } from "@/lib/types";
 import { Plus, Filter } from "lucide-react";
 import dynamic from "next/dynamic";
+import { parsePartnerNotes, composePartnerNotes } from "@/lib/partners";
+import { PartnerSelect, PartnerBadge } from "@/components/ui/PartnerSelect";
 
 const ManurePDFDownloadButton = dynamic(
   () => import("@/components/invoice/ManureInvoicePDF").then(m => m.ManurePDFDownloadButton),
@@ -36,6 +38,7 @@ export default function ManurePage() {
     quantity: 1,
     unit: "bag" as ManureUnit,
     rate: MANURE_TYPES.raw.default_rate,
+    collectedBy: "Jishnu",
     notes: "",
   });
 
@@ -90,7 +93,7 @@ export default function ManurePage() {
         unit: form.unit,
         rate: form.rate,
         amount,
-        notes: form.notes || null,
+        notes: composePartnerNotes(form.collectedBy, form.notes),
       });
       setShowForm(false);
       setForm({
@@ -101,6 +104,7 @@ export default function ManurePage() {
         quantity: 1,
         unit: "bag",
         rate: MANURE_TYPES.raw.default_rate,
+        collectedBy: "Jishnu",
         notes: "",
       });
       loadSales();
@@ -189,6 +193,11 @@ export default function ManurePage() {
               <input type="text" value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
                 placeholder="Optional notes" className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-green-600" />
             </div>
+            <PartnerSelect
+              label="Collected By (Partner)"
+              value={form.collectedBy}
+              onChange={val => setForm(f => ({ ...f, collectedBy: val }))}
+            />
             <div className="lg:col-span-3 flex gap-3 justify-end pt-2">
               <button type="button" onClick={() => setShowForm(false)}
                 className="px-4 py-2 rounded-lg border border-gray-200 text-sm text-gray-600 hover:bg-gray-50">Cancel</button>
@@ -235,6 +244,7 @@ export default function ManurePage() {
               <th className="text-left px-4 py-3 font-medium text-gray-600">Type</th>
               <th className="text-right px-4 py-3 font-medium text-gray-600">Qty</th>
               <th className="text-right px-4 py-3 font-medium text-gray-600">Rate</th>
+              <th className="text-center px-4 py-3 font-medium text-gray-600">Collected By</th>
               <th className="text-right px-4 py-3 font-medium text-gray-600">Amount</th>
               <th className="text-center px-4 py-3 font-medium text-gray-600">Invoice / Bill</th>
             </tr>
@@ -243,15 +253,17 @@ export default function ManurePage() {
             {loading ? (
               Array.from({length: 4}).map((_, i) => (
                 <tr key={i}>
-                  <td colSpan={7} className="px-4 py-3"><div className="h-5 rounded skeleton" /></td>
+                  <td colSpan={8} className="px-4 py-3"><div className="h-5 rounded skeleton" /></td>
                 </tr>
               ))
             ) : filteredSales.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-gray-400">No sales found for this period</td>
+                <td colSpan={8} className="px-4 py-8 text-center text-gray-400">No sales found for this period</td>
               </tr>
             ) : (
-              filteredSales.map(sale => (
+              filteredSales.map(sale => {
+                const { partner, cleanNotes } = parsePartnerNotes(sale.notes);
+                return (
                 <tr key={sale.id} className="hover:bg-gray-50 transition-colors">
                   <td className="px-4 py-3 text-gray-600 whitespace-nowrap">{formatDate(sale.date)}</td>
                   <td className="px-4 py-3 font-medium text-gray-800">{sale.buyer_name}</td>
@@ -262,6 +274,7 @@ export default function ManurePage() {
                   </td>
                   <td className="px-4 py-3 text-right text-gray-700 whitespace-nowrap">{sale.quantity} {sale.unit}</td>
                   <td className="px-4 py-3 text-right text-gray-600 whitespace-nowrap">{formatCurrency(sale.rate)}</td>
+                  <td className="px-4 py-3 text-center whitespace-nowrap"><PartnerBadge partner={partner} /></td>
                   <td className="px-4 py-3 text-right font-bold text-emerald-700 whitespace-nowrap">{formatCurrency(sale.amount)}</td>
                   <td className="px-4 py-2.5 text-center whitespace-nowrap">
                     <ManurePDFDownloadButton
@@ -276,18 +289,19 @@ export default function ManurePage() {
                         unit: sale.unit,
                         rate: sale.rate,
                         amount: sale.amount,
-                        notes: sale.notes || null,
+                        notes: cleanNotes || null,
                       }}
                     />
                   </td>
                 </tr>
-              ))
+                );
+              })
             )}
           </tbody>
           {!loading && filteredSales.length > 0 && (
             <tfoot>
               <tr className="bg-emerald-50/70 font-semibold border-t border-emerald-100">
-                <td colSpan={5} className="px-4 py-3 text-emerald-900">Total ({filteredSales.length} sales)</td>
+                <td colSpan={6} className="px-4 py-3 text-emerald-900">Total ({filteredSales.length} sales)</td>
                 <td className="px-4 py-3 text-right text-emerald-900 font-bold">{formatCurrency(totalRevenue)}</td>
                 <td className="px-4 py-3"></td>
               </tr>

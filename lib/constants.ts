@@ -11,6 +11,9 @@ export const FARM_UPI = '7306874214-2@ybl';
 export const FARMLINK_WHATSAPP_PHONE = '916235034409';
 export const FARMLINK_WHATSAPP_LINK = 'https://wa.me/916235034409';
 
+export const FARM_PARTNERS = ['Jishnu', 'Amal', 'Sudhev'] as const;
+export const STUD_MATING_PREFIX = '[STUD_MATING]';
+
 export const DEFAULT_MILK_RATE = 30; // ₹ per glass
 export const ML_PER_GLASS = 200;
 

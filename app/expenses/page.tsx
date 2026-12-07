@@ -8,6 +8,8 @@ import { EXPENSE_CATEGORIES } from "@/lib/constants";
 import type { Expense, ExpenseCategory } from "@/lib/types";
 import { Plus, Edit2, Trash2 } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
+import { parseExpensePartner, encodeExpensePartner } from "@/lib/partners";
+import { PartnerSelect, PartnerBadge } from "@/components/ui/PartnerSelect";
 
 const CATEGORIES = Object.entries(EXPENSE_CATEGORIES);
 
@@ -27,6 +29,7 @@ export default function ExpensesPage() {
     amount: "",
     description: "",
     vendor: "",
+    paidBy: "Jishnu",
   });
 
   const loadExpenses = useCallback(async () => {
@@ -51,6 +54,7 @@ export default function ExpensesPage() {
       amount: String(expense.amount),
       description: expense.description,
       vendor: expense.vendor || "",
+      paidBy: parseExpensePartner(expense.receipt_url) || "",
     });
     setShowForm(true);
   };
@@ -65,11 +69,11 @@ export default function ExpensesPage() {
         amount: parseFloat(form.amount),
         description: form.description,
         vendor: form.vendor || null,
-        receipt_url: null,
+        receipt_url: encodeExpensePartner(form.paidBy),
       });
       setShowForm(false);
       setEditingExpense(null);
-      setForm({ date: getTodayString(), category: "feed", amount: "", description: "", vendor: "" });
+      setForm({ date: getTodayString(), category: "feed", amount: "", description: "", vendor: "", paidBy: "Jishnu" });
       loadExpenses();
     } catch (err) {
       console.error(err);
@@ -108,7 +112,7 @@ export default function ExpensesPage() {
           <p className="text-sm text-gray-500">Track farm expenses by category</p>
         </div>
         <button
-          onClick={() => { setEditingExpense(null); setShowForm(!showForm); setForm({ date: getTodayString(), category: "feed", amount: "", description: "", vendor: "" }); }}
+          onClick={() => { setEditingExpense(null); setShowForm(!showForm); setForm({ date: getTodayString(), category: "feed", amount: "", description: "", vendor: "", paidBy: "Jishnu" }); }}
           className="flex items-center gap-2 bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-green-800 transition-colors"
         >
           <Plus className="w-4 h-4" />
@@ -148,7 +152,12 @@ export default function ExpensesPage() {
               <input type="text" value={form.vendor} onChange={e => setForm(f => ({ ...f, vendor: e.target.value }))}
                 placeholder="Optional" className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-green-600" />
             </div>
-            <div className="flex items-end gap-3">
+            <PartnerSelect
+              label="Paid By (Partner)"
+              value={form.paidBy}
+              onChange={val => setForm(f => ({ ...f, paidBy: val }))}
+            />
+            <div className="md:col-span-2 lg:col-span-3 flex items-end gap-3 justify-end">
               <button type="button" onClick={() => { setShowForm(false); setEditingExpense(null); }}
                 className="flex-1 px-4 py-2 rounded-lg border border-gray-200 text-sm text-gray-600 hover:bg-gray-50">Cancel</button>
               <button type="submit"
@@ -219,6 +228,7 @@ export default function ExpensesPage() {
               <th className="text-left px-4 py-3 font-medium text-gray-600">Category</th>
               <th className="text-left px-4 py-3 font-medium text-gray-600">Description</th>
               <th className="text-left px-4 py-3 font-medium text-gray-600">Vendor</th>
+              <th className="text-center px-4 py-3 font-medium text-gray-600">Paid By</th>
               <th className="text-right px-4 py-3 font-medium text-gray-600">Amount</th>
               <th className="text-center px-4 py-3 font-medium text-gray-600">Actions</th>
             </tr>
@@ -226,13 +236,14 @@ export default function ExpensesPage() {
           <tbody className="divide-y divide-gray-50">
             {loading ? (
               Array.from({length: 5}).map((_, i) => (
-                <tr key={i}><td colSpan={6} className="px-4 py-3"><div className="h-5 rounded skeleton" /></td></tr>
+                <tr key={i}><td colSpan={7} className="px-4 py-3"><div className="h-5 rounded skeleton" /></td></tr>
               ))
             ) : filteredExpenses.length === 0 ? (
-              <tr><td colSpan={6} className="px-4 py-8 text-center text-gray-400">No expenses found</td></tr>
+              <tr><td colSpan={7} className="px-4 py-8 text-center text-gray-400">No expenses found</td></tr>
             ) : (
               filteredExpenses.map(exp => {
                 const cat = EXPENSE_CATEGORIES[exp.category];
+                const paidPartner = parseExpensePartner(exp.receipt_url);
                 return (
                   <tr key={exp.id} className="hover:bg-gray-50">
                     <td className="px-4 py-3 text-gray-600">{formatDate(exp.date)}</td>
@@ -241,6 +252,7 @@ export default function ExpensesPage() {
                     </td>
                     <td className="px-4 py-3 text-gray-800">{exp.description}</td>
                     <td className="px-4 py-3 text-gray-500">{exp.vendor || "—"}</td>
+                    <td className="px-4 py-3 text-center"><PartnerBadge partner={paidPartner} /></td>
                     <td className="px-4 py-3 text-right font-semibold text-red-600">{formatCurrency(exp.amount)}</td>
                     <td className="px-4 py-3">
                       <div className="flex items-center justify-center gap-2">
@@ -262,7 +274,7 @@ export default function ExpensesPage() {
           {!loading && filteredExpenses.length > 0 && (
             <tfoot>
               <tr className="bg-red-50 font-semibold">
-                <td colSpan={4} className="px-4 py-3 text-red-800">Total ({filteredExpenses.length} items)</td>
+                <td colSpan={5} className="px-4 py-3 text-red-800">Total ({filteredExpenses.length} items)</td>
                 <td className="px-4 py-3 text-right text-red-800">{formatCurrency(totalExpenses)}</td>
                 <td />
               </tr>

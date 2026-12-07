@@ -19,6 +19,8 @@ import {
   getTodayString,
 } from "@/lib/utils";
 import { MANURE_TYPES, FARM_NAME, FARM_ADDRESS, FARM_PHONE1, FARM_PHONE2, FARM_UPI } from "@/lib/constants";
+import { parsePartnerNotes, composePartnerNotes } from "@/lib/partners";
+import { PartnerSelect } from "@/components/ui/PartnerSelect";
 import type {
   Customer,
   MilkDelivery,
@@ -81,6 +83,7 @@ export default function InvoicePage() {
   const [prevBalanceInput, setPrevBalanceInput] = useState("0");
   const [paidAmountInput, setPaidAmountInput] = useState("");
   const [paidDate, setPaidDate] = useState(getTodayString());
+  const [collectedBy, setCollectedBy] = useState("Jishnu");
   const [paymentNotes, setPaymentNotes] = useState("");
   const [autoUpdateCarryForward, setAutoUpdateCarryForward] = useState(true);
   const [savingBilling, setSavingBilling] = useState(false);
@@ -263,16 +266,19 @@ export default function InvoicePage() {
       setSavedInvoice(existingInv);
 
       if (existingInv) {
+        const parsedInvNotes = parsePartnerNotes(existingInv.notes);
         setAdvanceInput(String(existingInv.advance_deducted ?? 0));
         setPrevBalanceInput(String(existingInv.previous_balance ?? 0));
         setPaidAmountInput(existingInv.paid_amount > 0 ? String(existingInv.paid_amount) : "");
         setPaidDate(existingInv.paid_date || getTodayString());
-        setPaymentNotes(existingInv.notes || "");
+        setCollectedBy(parsedInvNotes.partner || "Jishnu");
+        setPaymentNotes(parsedInvNotes.cleanNotes);
       } else {
         setAdvanceInput(String(customer.advance_amount ?? 0));
         setPrevBalanceInput(String(customer.previous_balance ?? 0));
         setPaidAmountInput("");
         setPaidDate(getTodayString());
+        setCollectedBy("Jishnu");
         setPaymentNotes("");
       }
     } catch (err) {
@@ -348,7 +354,9 @@ export default function InvoicePage() {
         previousBalance: livePrevBalance,
         paidAmount: isSettlingPayment ? livePaidAmount : (savedInvoice?.paid_amount || 0),
         paidDate: isSettlingPayment ? paidDate : savedInvoice?.paid_date || null,
-        notes: paymentNotes.trim() || null,
+        notes: isSettlingPayment
+          ? composePartnerNotes(collectedBy, paymentNotes)
+          : paymentNotes.trim() || null,
         isSettlingPayment,
         updateCustomerCarryForward: isSettlingPayment && autoUpdateCarryForward,
       });
@@ -630,7 +638,7 @@ export default function InvoicePage() {
                     )}
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     <div>
                       <label className="block text-xs font-bold text-gray-700 mb-1">
                         Amount Paid (₹)
@@ -645,6 +653,11 @@ export default function InvoicePage() {
                         className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm font-black text-gray-900 focus:ring-2 focus:ring-emerald-600"
                       />
                     </div>
+                    <PartnerSelect
+                      label="Collected By"
+                      value={collectedBy}
+                      onChange={setCollectedBy}
+                    />
                     <div>
                       <label className="block text-xs font-bold text-gray-700 mb-1">
                         Payment Date

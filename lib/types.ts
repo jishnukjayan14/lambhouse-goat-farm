@@ -188,6 +188,7 @@ export interface MonthlyRevenue {
   milk_revenue: number;
   manure_revenue: number;
   goat_revenue: number;
+  mating_revenue: number;
   total_revenue: number;
   total_expenses: number;
   net_profit: number;
@@ -249,4 +250,30 @@ export interface GoatSaleInvoiceData {
   buyer_phone?: string | null;
   sold_price: number;
   notes?: string | null;
+}
+
+export interface PartnerLedgerEntry {
+  id: string;
+  date: string; // YYYY-MM-DD
+  type: 'transfer' | 'capital_in' | 'withdrawal';
+  amount: number;
+  from_partner?: string | null;
+  to_partner?: string | null;
+  notes?: string | null;
+  created_at: string;
+}
+
+export interface StudMatingRecord {
+  id: string;
+  buck_id: string;
+  buck_name?: string;
+  date: string;
+  client_name: string;
+  client_phone?: string | null;
+  female_details?: string | null;
+  fee_amount: number;
+  collected_by?: string | null;
+  expected_kidding_date?: string | null;
+  notes?: string | null;
+  created_at: string;
 }

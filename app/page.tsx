@@ -5,9 +5,9 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { supabase, getMonthlyRevenueSummary, getUpcomingGoatEvents } from "@/lib/supabase";
 import { formatCurrency, getMonthName, getCurrentMonthYear, getMonthDateRange, formatDate, getWhatsAppShareUrl, formatWhatsAppReminderMessage } from "@/lib/utils";
-import { EXPENSE_CATEGORIES, GOAT_BREEDS, FARM_PHONE1 } from "@/lib/constants";
+import { EXPENSE_CATEGORIES, GOAT_BREEDS, FARM_PHONE1, STUD_MATING_PREFIX, FARM_PARTNERS } from "@/lib/constants";
 import type { Expense, GoatBreed, MonthlyRevenue, DailyMilkData, GoatEvent } from "@/lib/types";
-import { TrendingUp, TrendingDown, Droplets, Users, Milk, Leaf, DollarSign, Bell, ArrowRight, Share2, Calendar } from "lucide-react";
+import { TrendingUp, TrendingDown, Droplets, Users, Milk, Leaf, DollarSign, Bell, ArrowRight, Share2, Calendar, Sparkles, Wallet } from "lucide-react";
 
 const MonthlyChart = dynamic(() => import("@/components/charts/MonthlyChart"), { ssr: false });
 const DailyMilkChart = dynamic(() => import("@/components/charts/DailyMilkChart"), { ssr: false });
@@ -42,6 +42,8 @@ export default function DashboardPage() {
   const [manureRevenue, setManureRevenue] = useState(0);
   const [goatRevenue, setGoatRevenue] = useState(0);
   const [goatSalesCount, setGoatSalesCount] = useState(0);
+  const [matingRevenue, setMatingRevenue] = useState(0);
+  const [matingCount, setMatingCount] = useState(0);
   const [expenses, setExpenses] = useState(0);
   const [recentExpenses, setRecentExpenses] = useState<Expense[]>([]);
   const [activeGoats, setActiveGoats] = useState(0);
@@ -57,12 +59,13 @@ export default function DashboardPage() {
         const { startDate, endDate } = getMonthDateRange(month, year);
 
         const [
-          milkRes, manureRes, goatSalesRes, expenseRes, recentExpRes,
+          milkRes, manureRes, goatSalesRes, matingRes, expenseRes, recentExpRes,
           goatRes, custRes, monthlyRes, dailyRes, breedRes, remindersRes,
         ] = await Promise.all([
           supabase.from("milk_deliveries").select("amount").gte("date", startDate).lte("date", endDate).eq("status", "delivered"),
           supabase.from("manure_sales").select("amount").gte("date", startDate).lte("date", endDate),
           supabase.from("goats").select("sold_price").eq("status", "sold").gte("sold_date", startDate).lte("sold_date", endDate),
+          supabase.from("goat_events").select("cost").gte("date", startDate).lte("date", endDate).like("description", `${STUD_MATING_PREFIX}%`),
           supabase.from("expenses").select("amount").gte("date", startDate).lte("date", endDate),
           supabase.from("expenses").select("*").gte("date", startDate).lte("date", endDate).order("date", { ascending: false }).limit(5),
           supabase.from("goats").select("id", { count: "exact" }).eq("status", "active"),
@@ -76,12 +79,15 @@ export default function DashboardPage() {
         const milkTotal = (milkRes.data || []).reduce((s, r) => s + (Number(r.amount) || 0), 0);
         const manureTotal = (manureRes.data || []).reduce((s, r) => s + (Number(r.amount) || 0), 0);
         const goatTotal = (goatSalesRes.data || []).reduce((s, r) => s + (Number(r.sold_price) || 0), 0);
+        const matingTotal = (matingRes.data || []).reduce((s, r) => s + (Number(r.cost) || 0), 0);
         const expTotal = (expenseRes.data || []).reduce((s, r) => s + (Number(r.amount) || 0), 0);
 
         setMilkRevenue(milkTotal);
         setManureRevenue(manureTotal);
         setGoatRevenue(goatTotal);
         setGoatSalesCount((goatSalesRes.data || []).length);
+        setMatingRevenue(matingTotal);
+        setMatingCount((matingRes.data || []).length);
         setExpenses(expTotal);
         setRecentExpenses(recentExpRes.data || []);
         setActiveGoats(goatRes.count || 0);
@@ -119,7 +125,7 @@ export default function DashboardPage() {
     loadDashboard();
   }, [month, year]);
 
-  const totalRevenue = milkRevenue + manureRevenue + goatRevenue;
+  const totalRevenue = milkRevenue + manureRevenue + goatRevenue + matingRevenue;
   const netProfit = totalRevenue - expenses;
   const isProfit = netProfit >= 0;
 
@@ -181,8 +187,8 @@ export default function DashboardPage() {
       )}
 
       {/* Stat Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-        <div className="col-span-2 md:col-span-3 lg:col-span-2 bg-gradient-to-br from-emerald-900 via-green-900 to-emerald-950 text-white rounded-2xl shadow-lg p-5 flex flex-col justify-between relative overflow-hidden">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="col-span-2 bg-gradient-to-br from-emerald-900 via-green-900 to-emerald-950 text-white rounded-2xl shadow-lg p-5 flex flex-col justify-between relative overflow-hidden">
           <div className="absolute top-0 right-0 -mr-6 -mt-6 w-24 h-24 bg-white/5 rounded-full blur-xl pointer-events-none" />
           <div className="flex items-center justify-between">
             <p className="text-xs font-bold text-emerald-200 uppercase tracking-widest">Net Profit ({getMonthName(month)})</p>
@@ -216,9 +222,41 @@ export default function DashboardPage() {
           loading={loading}
           href="/goat-sales"
         />
+        <StatCard
+          title="Stud / Mating"
+          value={formatCurrency(matingRevenue)}
+          sub={matingCount > 0 ? `${matingCount} service(s)` : "Beetal male revenue"}
+          icon={Sparkles}
+          color="bg-purple-700"
+          loading={loading}
+          href="/mating"
+        />
         <StatCard title="Farm Expenses" value={formatCurrency(expenses)} icon={TrendingDown} color="bg-rose-600" loading={loading} href="/expenses" />
         <StatCard title="Active Herd" value={String(activeGoats)} sub={`${activeCustomers} active milk customers`} icon={Droplets} color="bg-blue-600" loading={loading} href="/goats" />
       </div>
+
+      {/* Quick Banner: Partner Funds & Cash Tracking */}
+      <Link href="/partners" className="block bg-white hover:bg-emerald-50/40 rounded-2xl border border-emerald-900/10 hover:border-emerald-300 shadow-sm p-4 transition-all">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 bg-emerald-800 text-white rounded-xl">
+              <Wallet className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-black text-gray-900">
+                Partner Funds & Cash-in-Hand ({FARM_PARTNERS.join(" • ")})
+              </h3>
+              <p className="text-xs text-gray-500">
+                Track who holds farm cash, who paid expenses, and partner transfers
+              </p>
+            </div>
+          </div>
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800 bg-emerald-100 px-3.5 py-2 rounded-xl">
+            <span>Open Partner Ledger</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </span>
+        </div>
+      </Link>
 
       {/* Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

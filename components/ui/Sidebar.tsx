@@ -11,6 +11,8 @@ import {
   Receipt,
   Heart,
   Tag,
+  Sparkles,
+  Wallet,
   Bell,
   Users,
   FileText,
@@ -28,6 +30,8 @@ const NAV_ITEMS = [
   { href: '/expenses', label: 'Expenses', icon: Receipt },
   { href: '/goats', label: 'Goats', icon: Heart },
   { href: '/goat-sales', label: 'Goat Sales', icon: Tag },
+  { href: '/mating', label: 'Mating & Stud', icon: Sparkles },
+  { href: '/partners', label: 'Partner Funds', icon: Wallet },
   { href: '/reminders', label: 'Reminders & Care', icon: Bell },
   { href: '/customers', label: 'Customers', icon: Users },
   { href: '/invoice', label: 'Invoice', icon: FileText },
@@ -51,7 +55,7 @@ function NavItem({
     <Link
       href={href}
       onClick={onClick}
-      className={`flex items-center gap-3 px-4 py-3 rounded-lg mx-2 transition-all duration-150 group ${
+      className={`flex items-center gap-3 px-4 py-2.5 rounded-lg mx-2 transition-all duration-150 group ${
         active
           ? 'bg-green-600 text-white shadow-sm'
           : 'text-green-100 hover:bg-green-800 hover:text-white'

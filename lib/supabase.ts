@@ -1,5 +1,13 @@
 import { createClient } from '@supabase/supabase-js';
-import { getMonthDateRange } from './utils';
+import { getMonthDateRange, calculateGestationDueDate } from './utils';
+import { STUD_MATING_PREFIX } from './constants';
+import {
+  isStudMatingEvent,
+  parseStudMatingDescription,
+  parseStudClient,
+  parsePartnerNotes,
+  composePartnerNotes,
+} from './partners';
 import type {
   Goat,
   Customer,
@@ -10,6 +18,8 @@ import type {
   GoatEventType,
   Invoice,
   AppSettings,
+  PartnerLedgerEntry,
+  StudMatingRecord,
 } from './types';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://xplcldudxitijfkivuef.supabase.co';
@@ -349,7 +359,7 @@ export async function getMonthlyRevenueSummary(months: number = 6) {
     const year = d.getFullYear();
     const { startDate, endDate } = getMonthDateRange(month, year);
 
-    const [milkRes, manureRes, goatRes, expenseRes] = await Promise.all([
+    const [milkRes, manureRes, goatRes, expenseRes, matingRes] = await Promise.all([
       supabase
         .from('milk_deliveries')
         .select('amount')
@@ -372,6 +382,12 @@ export async function getMonthlyRevenueSummary(months: number = 6) {
         .select('amount')
         .gte('date', startDate)
         .lte('date', endDate),
+      supabase
+        .from('goat_events')
+        .select('cost, description')
+        .gte('date', startDate)
+        .lte('date', endDate)
+        .like('description', `${STUD_MATING_PREFIX}%`),
     ]);
 
     const milkRevenue = (milkRes.data || []).reduce(
@@ -386,12 +402,16 @@ export async function getMonthlyRevenueSummary(months: number = 6) {
       (sum, r) => sum + (Number(r.sold_price) || 0),
       0
     );
+    const matingRevenue = (matingRes.data || []).reduce(
+      (sum, r) => sum + (Number(r.cost) || 0),
+      0
+    );
     const totalExpenses = (expenseRes.data || []).reduce(
       (sum, r) => sum + (r.amount || 0),
       0
     );
 
-    const totalRevenue = milkRevenue + manureRevenue + goatRevenue;
+    const totalRevenue = milkRevenue + manureRevenue + goatRevenue + matingRevenue;
 
     results.push({
       month,
@@ -399,6 +419,7 @@ export async function getMonthlyRevenueSummary(months: number = 6) {
       milk_revenue: milkRevenue,
       manure_revenue: manureRevenue,
       goat_revenue: goatRevenue,
+      mating_revenue: matingRevenue,
       total_revenue: totalRevenue,
       total_expenses: totalExpenses,
       net_profit: totalRevenue - totalExpenses,
@@ -408,7 +429,7 @@ export async function getMonthlyRevenueSummary(months: number = 6) {
   return results;
 }
 
-/** Fetch all goat health events & reminders */
+/** Fetch all goat health events & reminders (excluding stud mating revenue logs) */
 export async function getAllGoatEvents() {
   const { data, error } = await supabase
     .from('goat_events')
@@ -418,10 +439,10 @@ export async function getAllGoatEvents() {
     console.error('getAllGoatEvents error:', error);
     throw error;
   }
-  return data as GoatEvent[];
+  return ((data || []) as GoatEvent[]).filter(e => !isStudMatingEvent(e.description));
 }
 
-/** Fetch upcoming events within next N days */
+/** Fetch upcoming events within next N days (excluding stud mating revenue logs) */
 export async function getUpcomingGoatEvents(daysAhead: number = 7) {
   const today = new Date();
   const future = new Date();
@@ -441,7 +462,7 @@ export async function getUpcomingGoatEvents(daysAhead: number = 7) {
     console.error('getUpcomingGoatEvents error:', error);
     throw error;
   }
-  return data as GoatEvent[];
+  return ((data || []) as GoatEvent[]).filter(e => !isStudMatingEvent(e.description));
 }
 
 /** Upsert a goat event / reminder */
@@ -636,5 +657,131 @@ export async function saveMonthlyInvoiceAndSettle(params: {
     nextBalance,
   };
 }
+
+// ─── Stud Mating Revenue Helpers (stored in goat_events with [STUD_MATING]) ─
+
+function mapEventToStudMating(ev: GoatEvent): StudMatingRecord {
+  const { clientName, clientPhone } = parseStudClient(ev.vet_name);
+  const { partner, cleanNotes } = parsePartnerNotes(ev.notes);
+  return {
+    id: ev.id,
+    buck_id: ev.goat_id,
+    buck_name: ev.goat?.name || 'Beetal Male',
+    date: ev.date,
+    client_name: clientName || 'Walk-in Client',
+    client_phone: clientPhone || null,
+    female_details: parseStudMatingDescription(ev.description) || null,
+    fee_amount: Number(ev.cost) || 0,
+    collected_by: partner,
+    expected_kidding_date: ev.next_due_date || calculateGestationDueDate(ev.date) || null,
+    notes: cleanNotes || null,
+    created_at: ev.created_at,
+  };
+}
+
+export async function getStudMatings(): Promise<StudMatingRecord[]> {
+  const { data, error } = await supabase
+    .from('goat_events')
+    .select('*, goat:goats(*)')
+    .like('description', `${STUD_MATING_PREFIX}%`)
+    .order('date', { ascending: false });
+  if (error) {
+    console.error('getStudMatings error:', error);
+    throw error;
+  }
+  return ((data || []) as GoatEvent[]).map(mapEventToStudMating);
+}
+
+export async function upsertStudMating(record: {
+  id?: string;
+  buck_id: string;
+  date: string;
+  client_name: string;
+  client_phone?: string | null;
+  female_details?: string | null;
+  fee_amount: number;
+  collected_by?: string | null;
+  notes?: string | null;
+}): Promise<StudMatingRecord> {
+  const desc = `${STUD_MATING_PREFIX} ${(record.female_details || 'Outside Mating Service').trim()}`;
+  const vetName = record.client_phone?.trim()
+    ? `${record.client_name.trim()} | ${record.client_phone.trim()}`
+    : record.client_name.trim();
+  const payload = {
+    goat_id: record.buck_id,
+    event_type: 'other' as GoatEventType,
+    date: record.date,
+    description: desc,
+    cost: record.fee_amount,
+    vet_name: vetName,
+    next_due_date: calculateGestationDueDate(record.date) || null,
+    notes: composePartnerNotes(record.collected_by, record.notes),
+  };
+
+  if (record.id) {
+    const { data, error } = await supabase
+      .from('goat_events')
+      .update(payload)
+      .eq('id', record.id)
+      .select('*, goat:goats(*)')
+      .single();
+    if (error) throw error;
+    return mapEventToStudMating(data as GoatEvent);
+  } else {
+    const { data, error } = await supabase
+      .from('goat_events')
+      .insert(payload)
+      .select('*, goat:goats(*)')
+      .single();
+    if (error) throw error;
+    return mapEventToStudMating(data as GoatEvent);
+  }
+}
+
+export async function deleteStudMating(id: string) {
+  return deleteGoatEvent(id);
+}
+
+// ─── Partner Fund Ledger Helpers (stored in app_settings) ─────────────────────
+
+const PARTNER_LEDGER_KEY = 'partner_ledger_entries';
+
+export async function getPartnerLedgerEntries(): Promise<PartnerLedgerEntry[]> {
+  const { data, error } = await supabase
+    .from('app_settings')
+    .select('value')
+    .eq('key', PARTNER_LEDGER_KEY)
+    .maybeSingle();
+  if (error) {
+    console.error('getPartnerLedgerEntries error:', error);
+    return [];
+  }
+  if (!data?.value) return [];
+  try {
+    const parsed = JSON.parse(data.value);
+    return Array.isArray(parsed) ? (parsed as PartnerLedgerEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function savePartnerLedgerEntries(entries: PartnerLedgerEntry[]) {
+  const { error } = await supabase
+    .from('app_settings')
+    .upsert(
+      {
+        key: PARTNER_LEDGER_KEY,
+        value: JSON.stringify(entries),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'key' }
+    );
+  if (error) {
+    console.error('savePartnerLedgerEntries error:', error);
+    throw error;
+  }
+  return entries;
+}
+
 
 
