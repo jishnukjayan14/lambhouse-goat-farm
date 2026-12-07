@@ -1,11 +1,11 @@
 ﻿"use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { getAllCustomers, upsertCustomer } from "@/lib/supabase";
+import { getAllCustomers, upsertCustomer, deleteCustomer } from "@/lib/supabase";
 import { formatCurrency } from "@/lib/utils";
 import { MANURE_TYPES, DEFAULT_MILK_RATE } from "@/lib/constants";
 import type { Customer, ProductType, ManureType } from "@/lib/types";
-import { Plus, Edit2, X, Phone, MapPin, ToggleLeft, ToggleRight } from "lucide-react";
+import { Plus, Edit2, Trash2, X, Phone, MapPin, ToggleLeft, ToggleRight } from "lucide-react";
 
 const defaultForm = {
   name: "",
@@ -106,6 +106,23 @@ export default function CustomersPage() {
     }
   };
 
+  const handleDeleteCustomer = async (customer: Customer) => {
+    if (
+      !confirm(
+        `Are you sure you want to permanently delete "${customer.name}"? Any milk delivery or invoice history linked ONLY to this customer record will also be deleted.`
+      )
+    ) {
+      return;
+    }
+    try {
+      await deleteCustomer(customer.id);
+      loadCustomers();
+    } catch (err) {
+      console.error(err);
+      alert("Failed to delete customer. Please try again.");
+    }
+  };
+
   const filtered = customers.filter(c => {
     if (filterActive === true) return c.is_active;
     if (filterActive === false) return !c.is_active;
@@ -169,13 +186,17 @@ export default function CustomersPage() {
                   </div>
                 </div>
                 <div className="flex items-center gap-1">
-                  <button onClick={() => openEdit(customer)}
+                  <button onClick={() => openEdit(customer)} title="Edit Customer"
                     className="p-1.5 rounded-md hover:bg-gray-100 text-gray-400 hover:text-blue-600 transition-colors">
                     <Edit2 className="w-4 h-4" />
                   </button>
-                  <button onClick={() => toggleActive(customer)}
-                    className={`p-1.5 rounded-md transition-colors ${customer.is_active ? "hover:bg-red-50 text-green-600 hover:text-red-500" : "hover:bg-green-50 text-gray-400 hover:text-green-600"}`}>
+                  <button onClick={() => toggleActive(customer)} title={customer.is_active ? "Deactivate" : "Activate"}
+                    className={`p-1.5 rounded-md transition-colors ${customer.is_active ? "hover:bg-amber-50 text-green-600 hover:text-amber-600" : "hover:bg-green-50 text-gray-400 hover:text-green-600"}`}>
                     {customer.is_active ? <ToggleRight className="w-4 h-4" /> : <ToggleLeft className="w-4 h-4" />}
+                  </button>
+                  <button onClick={() => handleDeleteCustomer(customer)} title="Delete Customer"
+                    className="p-1.5 rounded-md hover:bg-red-50 text-gray-400 hover:text-red-600 transition-colors">
+                    <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
               </div>

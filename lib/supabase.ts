@@ -325,6 +325,27 @@ export async function upsertCustomer(
   }
 }
 
+/** Delete a customer and any linked invoices/deliveries */
+export async function deleteCustomer(id: string) {
+  const { error: invErr } = await supabase
+    .from('invoices')
+    .delete()
+    .eq('customer_id', id);
+  if (invErr) {
+    console.error('deleteCustomer invoices cleanup error:', invErr);
+    throw invErr;
+  }
+  const { error } = await supabase
+    .from('customers')
+    .delete()
+    .eq('id', id);
+  if (error) {
+    console.error('deleteCustomer error:', error);
+    throw error;
+  }
+  return true;
+}
+
 /** Fetch app settings */
 export async function getAppSettings() {
   const { data, error } = await supabase
